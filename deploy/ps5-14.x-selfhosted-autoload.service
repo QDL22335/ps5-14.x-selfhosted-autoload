@@ -1,0 +1,16 @@
+[Unit]
+Description=PS5 autoload — ElNino jailbreak guide host (HTTPS 443) + payload injector (HTTP 80) + built-in DNS (UDP 53)
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/ps5-14.x-selfhosted-autoload
+# --dns-port 0 可关闭内置 DNS；--dns-ip 192.168.1.50 可固定 DNS 回答的 IP
+ExecStart=/usr/bin/python3 /opt/ps5-14.x-selfhosted-autoload/server.py --root /opt/ps5-14.x-selfhosted-autoload --dns-port 53
+Restart=always
+RestartSec=2
+KillSignal=SIGTERM
+TimeoutStopSec=5
+
+[Install]
+WantedBy=multi-user.target
