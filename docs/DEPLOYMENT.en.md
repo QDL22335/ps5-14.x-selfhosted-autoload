@@ -82,7 +82,7 @@ ps5-14.x-selfhosted-autoload/
 │  ├─ inject.html / inject.css  # Plain-HTTP injection page
 │  ├─ src/ elfldr.elf styles.css project-logo.png LICENSE   # Upstream ElNino origin/main as-is
 ├─ overlay/                  # Source of truth for autoload.js / inject.html / inject.css
-├─ payloads/                 # ELFs to inject (currently: 10-kstuff.elf = ElKerninoStuff v0.1.3; 20-ps5upload.elf = PS5Upload helper v14.0.2)
+├─ payloads/                 # ELFs to inject + README.md (sources/checksums); currently: 10-kstuff.elf = ElKerninoStuff v0.1.3; 20-ps5upload.elf = PS5Upload helper v14.0.2
 ├─ scripts/
 │  ├─ vendor_elnino.sh       # Rebuild web/ from ../elnino origin/main + overlay + patches
 │  └─ patch_elnino.py        # Idempotent patches: add autoload.js, strip upstream pldmgr autoload
