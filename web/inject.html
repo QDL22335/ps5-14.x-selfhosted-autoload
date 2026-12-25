@@ -46,7 +46,7 @@
   };
 
   var items = [];          // [{name, size, served, status: pending|sending|ok|fail}]
-  var delayMs = 15000;
+  var delayMs = 20000;
   var running = false;
 
   function esc(s) {
@@ -256,7 +256,7 @@
       return r.json();
     }).then(function (data) {
       var list = (data && data.payloads) || [];
-      delayMs = (data && typeof data.delay_ms === 'number' && data.delay_ms >= 0) ? data.delay_ms : 15000;
+      delayMs = (data && typeof data.delay_ms === 'number' && data.delay_ms >= 0) ? data.delay_ms : 20000;
       items = list.map(function (p) {
         return {
           name: p.name,

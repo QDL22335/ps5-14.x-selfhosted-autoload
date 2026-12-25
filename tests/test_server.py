@@ -205,7 +205,7 @@ class ServerTest(unittest.TestCase):
         data = json.loads(body)
         names = [p["name"] for p in data["payloads"]]
         self.assertEqual(names, ["2-early.bin", "10-kstuff.elf", "20-late.elf"])
-        self.assertEqual(data["delay_ms"], 15000)
+        self.assertEqual(data["delay_ms"], 20000)
         self.assertEqual(data["base_url"], "/payloads/")
         self.assertEqual(data["inject_url"],
                          "http://127.0.0.1:%d/document/en/ps5/inject.html#auto" % HTTP_PORT)
@@ -262,7 +262,7 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(json.loads(body)["delay_ms"], 1234)
         finally:
             with open(cfg, "w") as f:
-                json.dump({"inject_delay_ms": 15000}, f)
+                json.dump({"inject_delay_ms": 20000}, f)
 
     # ---- payload 下载 ----
 

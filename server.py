@@ -51,7 +51,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 DEFAULT_TARGET = "manuals.playstation.net"
 # 注入页在 elfldr 下载完一个 payload 之后，再等这么久才发下一个（kstuff 打 FPKG 补丁需要时间）
-DEFAULT_DELAY_MS = 15000
+DEFAULT_DELAY_MS = 20000
 CERT_DAYS = 3650
 CERT_RENEW_BEFORE_SEC = 30 * 86400
 HANDSHAKE_TIMEOUT = 10
