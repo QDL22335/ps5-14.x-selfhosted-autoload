@@ -8,19 +8,19 @@ English | [中文](README.md)
 [![No nginx](https://img.shields.io/badge/dependencies-none-brightgreen)](#)
 [![GPL-3.0](https://img.shields.io/badge/ElNino%20%2F%20kstuff-GPL--3.0-blue)](web/LICENSE)
 
-> **A self-hosted server that jailbreaks PS5 14.xx via the built-in User's Guide page (ElNino) and injects payloads (kstuff / FPKG / elfldr) with one press of R2.**
+> **A self-hosted server that jailbreaks PS5 14.xx via the built-in User's Guide page (ElNino) and automatically injects payloads (kstuff / FPKG / elfldr) once the jailbreak completes.**
 > Single-file pure Python (no nginx, no Node, no third-party dependencies), runs on an always-on homelab host / LXC / Synology NAS / router box / Raspberry Pi / small Linux host, or starts with a single Docker command. Built-in DNS, persistent self-signed HTTPS certificate, live payload folder; no Payload Manager required, no public DNS service involved — fully LAN-only and offline-capable.
 
 ## What this project does
 
-It runs an always-on service on your LAN so the PS5's built-in **User's Guide** jailbreaks itself automatically, and once the jailbreak completes, pressing **R2** on the controller injects every ELF in your `payloads/` folder in order (e.g. kstuff). **Nothing is injected unless you press R2.** To change payloads, just drop files into the folder on the server — no restart, no copying to the PS5, no Payload Manager.
+It runs an always-on service on your LAN so the PS5's built-in **User's Guide** jailbreaks itself automatically, and once the jailbreak completes, the page automatically jumps to the injection page and injects every ELF in your `payloads/` folder in order (e.g. kstuff) — **no button press needed**. To change payloads, just drop files into the folder on the server — no restart, no copying to the PS5, no Payload Manager.
 
 - **HTTPS 443**: hosts the [ElNino](https://github.com/BreadJS/elnino) jailbreak page (upstream `main`, with the pldmgr auto-loader removed). PS5 → Settings → User's Guide opens it and runs the jailbreak chain automatically.
 - **HTTP 80**: the post-jailbreak injection page + ELF delivery from `payloads/` (the directory is scanned live per request; add/remove/rename files with **no restart**).
 - **UDP 53**: built-in DNS — `manuals.playstation.net` → this machine's IP, NXDOMAIN for everything else. Use it via a router DNS record, or simply set the PS5's Primary DNS to the server IP when your router can't define records.
-- **R2 injection**: the success card lists the ELF filenames about to be injected and shows "⏳ 正在等待 按 R2 键开始注入"; pressing R2 jumps to the injection page and sends each payload in order with a configurable delay (default 3 s) and a live countdown.
+- **Fully automatic injection**: the success card lists the ELF filenames about to be injected and shows a countdown ("⏳ 正在等待… X.X 秒后自动注入"); it then jumps to the injection page and sends each payload in order with a configurable delay (default 3 s) and a live countdown — no button press needed.
 - **Zero dependencies**: `server.py` uses only the Python standard library (the self-signed certificate is generated with the system `openssl` and persisted). Ships a one-command systemd installer and a Dockerfile / docker-compose.yml (external `payloads/` volume).
-- **Ready-to-use payloads**: bundles kstuff (FPKG patches) and the [PS5Upload](https://github.com/phantomptr/ps5upload) helper (injected together on R2; afterwards you can upload games and files to the PS5 from the desktop/mobile app over port 9120).
+- **Ready-to-use payloads**: bundles kstuff (FPKG patches) and the [PS5Upload](https://github.com/phantomptr/ps5upload) helper (injected together automatically after the jailbreak; afterwards you can upload games and files to the PS5 from the desktop/mobile app over port 9120).
 
 ## Supported firmware & payloads
 
@@ -40,7 +40,7 @@ It runs an always-on service on your LAN so the PS5's built-in **User's Guide** 
 
 - **Nothing to install on the PS5**: the jailbreak page, injection page and payloads are all served by your LAN server.
 - **Payloads live on the server**: `payloads/` is a plain folder — drop files via `scp`, a bind mount or a Docker volume; changes apply live.
-- **On-demand injection**: nothing is injected without R2; the list, order, delay and progress are shown on the TV.
+- **Automatic injection**: payloads are injected as soon as the jailbreak succeeds — nothing to press; the list, order, delay and progress are shown on the TV.
 - **No internet required**: no GitHub or public DNS access; works with the PS5's WAN blocked (which also prevents updates).
 
 ## Quick start
@@ -54,7 +54,7 @@ git clone https://github.com/<you>/ps5-14.x-selfhosted-autoload.git && cd ps5-14
 mkdir -p payloads certs && docker compose up -d --build
 ```
 
-On the PS5: Settings → User's Guide → wait for "Jailbreak complete" → press **R2** on the card → watch the notifications (kstuff shows a welcome message first, then `FPKG patch installed successfully`).
+On the PS5: Settings → User's Guide → wait for "Jailbreak complete" (the page then jumps and injects automatically, no button press) → watch the notifications (kstuff shows a welcome message first, then `FPKG patch installed successfully`).
 
 ## Bundled payloads & sources
 
@@ -79,7 +79,7 @@ Payloads are injected in natural filename order (use `10-`, `20-` prefixes to co
 | Path | Purpose |
 | :--- | :--- |
 | `server.py` | The single server program (HTTPS 443 + HTTP 80 + built-in DNS UDP 53, stdlib only) |
-| `overlay/` | Source of the injection layer: `autoload.js` (R2 entry on the success page), `inject.html`, `inject.css` |
+| `overlay/` | Source of the injection layer: `autoload.js` (auto-redirect entry on the success page), `inject.html`, `inject.css` |
 | `web/` | The site served to the PS5 (generated by `scripts/vendor_elnino.sh` from [BreadJS/elnino](https://github.com/BreadJS/elnino) `origin/main`) |
 | `payloads/` | ELFs to inject — sources in [payloads/README.md](payloads/README.md): `10-kstuff.elf` ([ElKerninoStuff v0.1.3](https://github.com/Fenix46/kstuff-ng-14.23)) + `20-ps5upload.elf` ([PS5Upload helper v14.0.2](https://github.com/phantomptr/ps5upload)) |
 | `scripts/` | `vendor_elnino.sh` (rebuild `web/`), `patch_elnino.py` (idempotent patches) |
@@ -96,4 +96,4 @@ See [docs/DEPLOYMENT.en.md](docs/DEPLOYMENT.en.md) (中文: [docs/部署文档.m
 
 ## Keywords
 
-homelab, Synology, NAS, self-hosted, PS5Upload, game upload, PS5 jailbreak, PS5 14.20 jailbreak, PS5 14.22, PS5 14.23, PS5 14.40, PS5 14.42, PS5 14.22 jailbreak, PS5 14.40 jailbreak, PS5 14.42 jailbreak, PS5 14.xx, user guide jailbreak, ElNino, kstuff, ElKerninoStuff, FPKG, fake PKG, payload injector, payload autoload, R2 injection, one-press jailbreak, LAN jailbreak, self-hosted, offline, LXC, Docker, built-in DNS, self-signed HTTPS, Payload Manager alternative, elfldr, PS5 越狱, 用户指南越狱, 自动注入 payload.
+homelab, Synology, NAS, self-hosted, PS5Upload, game upload, PS5 jailbreak, PS5 14.20 jailbreak, PS5 14.22, PS5 14.23, PS5 14.40, PS5 14.42, PS5 14.22 jailbreak, PS5 14.40 jailbreak, PS5 14.42 jailbreak, PS5 14.xx, user guide jailbreak, ElNino, kstuff, ElKerninoStuff, FPKG, fake PKG, payload injector, payload autoload, automatic payload injection, one-click jailbreak, LAN jailbreak, self-hosted, offline, LXC, Docker, built-in DNS, self-signed HTTPS, Payload Manager alternative, elfldr, PS5 越狱, 用户指南越狱, 自动注入 payload.

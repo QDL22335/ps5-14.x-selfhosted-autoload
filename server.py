@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""ps5-14.x-selfhosted-autoload — PS5 ElNino 越狱页 + R2 一键注入 payload 服务（纯 Python 标准库）。
+"""ps5-14.x-selfhosted-autoload — PS5 ElNino 越狱页 + 越狱后自动注入 payload 服务（纯 Python 标准库）。
 
 一个进程同时监听：
 
@@ -339,11 +339,12 @@ class AutoloadHTTPServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
-    def __init__(self, address, handler, root, ssl_context=None):
+    def __init__(self, address, handler, root, ssl_context=None, http_port=0):
         self.root = os.path.realpath(root)
         self.web_root = os.path.realpath(os.path.join(self.root, "web"))
         self.payloads_dir = os.path.realpath(os.path.join(self.root, "payloads"))
         self.ssl_context = ssl_context
+        self.http_port = http_port
         ThreadingHTTPServer.__init__(self, address, handler)
 
     def process_request_thread(self, request, client_address):
@@ -431,6 +432,22 @@ class Handler(BaseHTTPRequestHandler):
 
     # ---- /payloads/list ----
 
+    def _inject_url(self):
+        """越狱成功后自动跳转的 HTTP 注入页地址（主机名取请求的 Host 头，端口用本服务的 HTTP 端口）。"""
+        http_port = getattr(self.server, "http_port", 0)
+        if not http_port:
+            return None
+        host = (self.headers.get("Host") or "").strip()
+        if host.startswith("["):                      # IPv6 字面量 [::1]:8080
+            end = host.find("]")
+            hostname = host[:end + 1] if end != -1 else ""
+        else:
+            hostname = host.split(":", 1)[0]
+        if not hostname or any(c in hostname for c in " /\\@?#"):
+            return None
+        port_part = "" if http_port == 80 else ":%d" % http_port
+        return "http://%s%s/document/en/ps5/inject.html#auto" % (hostname, port_part)
+
     def _serve_payload_list(self, head):
         srv = self.server
         payloads = scan_payloads(srv.payloads_dir)
@@ -438,6 +455,7 @@ class Handler(BaseHTTPRequestHandler):
             "payloads": payloads,
             "delay_ms": read_delay_ms(srv.root),
             "base_url": "/payloads/",
+            "inject_url": self._inject_url(),
         }
         body = json.dumps(data, ensure_ascii=False).encode("utf-8")
         self._send_bytes(200, body, "application/json; charset=utf-8", head=head)
@@ -534,7 +552,7 @@ class Handler(BaseHTTPRequestHandler):
 def parse_args(argv=None):
     p = argparse.ArgumentParser(
         prog="server.py",
-        description="PS5 ElNino 越狱页 + R2 一键注入 payload 服务（HTTPS 443 + HTTP 80）",
+        description="PS5 ElNino 越狱页 + 越狱后自动注入 payload 服务（HTTPS 443 + HTTP 80）",
     )
     p.add_argument("--root", default=os.path.dirname(os.path.abspath(__file__)),
                    help="项目根目录（含 web/ payloads/ certs/ config.json）")
@@ -579,7 +597,8 @@ def main(argv=None):
             log("[FATAL] 证书/ TLS 初始化失败: %s" % exc)
             return 1
         try:
-            httpsd = AutoloadHTTPServer((args.listen, args.https_port), Handler, root, ctx)
+            httpsd = AutoloadHTTPServer((args.listen, args.https_port), Handler, root, ctx,
+                                        http_port=args.http_port)
         except OSError as exc:
             log("[FATAL] HTTPS 端口 %d 绑定失败: %s（端口被占用？ss -ltnp | grep :%d）"
                 % (args.https_port, exc, args.https_port))
@@ -591,7 +610,8 @@ def main(argv=None):
 
     if args.http_port:
         try:
-            httpd = AutoloadHTTPServer((args.listen, args.http_port), Handler, root, None)
+            httpd = AutoloadHTTPServer((args.listen, args.http_port), Handler, root, None,
+                                       http_port=args.http_port)
         except OSError as exc:
             log("[FATAL] HTTP 端口 %d 绑定失败: %s（端口被占用？ss -ltnp | grep :%d）"
                 % (args.http_port, exc, args.http_port))

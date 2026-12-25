@@ -168,10 +168,12 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(st, 200)
         self.assertIn(b"payload injector", body.lower())
         self.assertIn(b"/payloads/list", body)
+        self.assertNotIn(b"getGamepads", body)
 
         st, _, body = http_req(HTTP_PORT, "/document/en/ps5/autoload.js")
         self.assertEqual(st, 200)
-        self.assertIn(b"getGamepads", body)
+        self.assertIn(b"inject.html#auto", body)
+        self.assertNotIn(b"getGamepads", body)
 
         st, _, body = http_req(HTTP_PORT, "/document/en/ps5/src/main.js")
         self.assertEqual(st, 200)
@@ -205,6 +207,8 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(names, ["2-early.bin", "10-kstuff.elf", "20-late.elf"])
         self.assertEqual(data["delay_ms"], 3000)
         self.assertEqual(data["base_url"], "/payloads/")
+        self.assertEqual(data["inject_url"],
+                         "http://127.0.0.1:%d/document/en/ps5/inject.html#auto" % HTTP_PORT)
 
         # 运行中新增文件 → 立即出现（无需重启）
         newf = os.path.join(self.pdir, "30-new.elf")

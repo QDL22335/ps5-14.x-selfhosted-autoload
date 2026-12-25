@@ -1,24 +1,24 @@
 /*
- * ps5-14.x-selfhosted-autoload — ElNino 成功页上的 R2 注入入口（overlay）
+ * ps5-14.x-selfhosted-autoload — ElNino 成功页上的自动注入入口（overlay）
  *
  * 逻辑：
  *   1. 轮询 #success-banner（ElNino 的 show_success() 把它从 hidden 变为显示）→ 判定越狱完成
  *   2. 拉 /payloads/list（服务器实时扫描 payloads/ 目录）
- *   3. 在页面顶层盖一张卡片：列出将按顺序注入的 payload，提示「按 R2 键开始注入」
- *   4. 监听手柄 R2（Gamepad API buttons[7]）：按下 → 顶层跳转到 HTTP 注入页
- *      http://manuals.playstation.net/document/en/ps5/inject.html#auto
- *      （HTTPS 页不能 fetch http://127.0.0.1:9021，注入页必须走 HTTP；顶层导航不受混合内容限制）
- *   5. 不设倒计时、不自动开始：不按 R2 就永远不会注入。
+ *   3. 在页面顶层盖一张卡片：列出将按顺序注入的 payload，显示「⏳ 正在等待… X.X 秒后自动注入」倒计时
+ *   4. 倒计时结束 → 顶层自动跳转到 HTTP 注入页
+ *      （地址优先用 /payloads/list 返回的 inject_url，形如 http://manuals.playstation.net/document/en/ps5/inject.html#auto；
+ *       HTTPS 页不能 fetch http://127.0.0.1:9021，注入页必须走 HTTP；顶层导航不受混合内容限制）
+ *   5. 不需要按任何键；列表为空或读取失败时停在成功页，不跳转。
  */
 (function () {
   'use strict';
 
+  var AUTO_REDIRECT_MS = 2000; // 成功卡片展示多久后自动进入注入页
   var successSeen = false;
-  var listLoaded = false;
   var payloads = [];
+  var injectUrl = null;
   var navigating = false;
   var overlay = null;
-  var wasR2Down = false;
 
   function $(id) { return document.getElementById(id); }
 
@@ -62,8 +62,6 @@
       '#autoload-overlay .al-hint{font-size:1.45rem;font-weight:700;color:#ffd166;margin-top:1rem}',
       '#autoload-overlay .al-err{font-size:1.05rem;color:#ff8a8a;margin-top:1rem}',
       '#autoload-overlay .al-sub{font-size:1rem;color:#8fa3b8;margin-top:.5rem}',
-      '#autoload-overlay .al-r2{display:inline-block;padding:.15rem .55rem;margin:0 .15rem;',
-      'border:2px solid #7ee787;border-radius:6px;color:#7ee787;font-weight:700}',
       '#autoload-overlay .al-wait{color:#ffd166;font-weight:700}'
     ].join('');
     document.head.appendChild(st);
@@ -105,6 +103,20 @@
     if (t) t.hidden = payloads.length === 0;
   }
 
+  function startCountdown() {
+    var end = Date.now() + AUTO_REDIRECT_MS;
+    setHint('\u5373\u5C06\u6CE8\u5165 ' + payloads.length + ' \u4E2A payload');
+    function tick() {
+      if (navigating) return;
+      var remain = end - Date.now();
+      if (remain <= 0) { goInject(); return; }
+      setSub('<span class="al-wait">\u23F3 \u6B63\u5728\u7B49\u5F85\u2026 </span>' +
+             (remain / 1000).toFixed(1) + ' \u79D2\u540E\u81EA\u52A8\u6CE8\u5165');
+      setTimeout(tick, 100);
+    }
+    tick();
+  }
+
   function loadList() {
     var req;
     try {
@@ -117,57 +129,34 @@
       if (!r.ok) throw new Error('HTTP ' + r.status);
       return r.json();
     }).then(function (data) {
+      if (navigating) return;
       payloads = (data && data.payloads) || [];
-      listLoaded = true;
+      injectUrl = (data && data.inject_url) || null;
       renderList();
       if (!payloads.length) {
         setHint('\u670D\u52A1\u5668 payloads \u6587\u4EF6\u5939\u4E3A\u7A7A');
         setSub('\u5F80\u670D\u52A1\u5668 payloads/ \u76EE\u5F55\u653E\u5165 .elf \u6587\u4EF6\u540E\u5237\u65B0\u672C\u9875\uFF08\u65E0\u9700\u91CD\u542F\u670D\u52A1\uFF09');
         return;
       }
-      setHint('\u5C06\u6309\u987A\u5E8F\u6CE8\u5165 ' + payloads.length + ' \u4E2A payload');
-      setSub('<span class="al-wait">\u23F3 \u6B63\u5728\u7B49\u5F85</span> \u6309 <span class="al-r2">R2</span> \u952E\u5F00\u59CB\u6CE8\u5165 &middot; \u4E0D\u6309 R2 \u4E0D\u4F1A\u6CE8\u5165\u4EFB\u4F55\u4E1C\u897F');
+      startCountdown();
     }).catch(showListError);
   }
 
   function showListError(e) {
     setHint('<span class="al-err">\u8BFB\u53D6 payload \u5217\u8868\u5931\u8D25\uFF1A' + esc((e && e.message) || e) + '</span>');
     setSub('\u6B63\u5728\u91CD\u8BD5\u2026');
-    setTimeout(function () { if (successSeen) loadList(); }, 2000);
-  }
-
-  function r2Down() {
-    try {
-      if (!navigator.getGamepads) return false;
-      var pads = navigator.getGamepads();
-      for (var i = 0; i < pads.length; i++) {
-        var gp = pads[i];
-        if (!gp || !gp.buttons) continue;
-        var b = gp.buttons[7]; // standard mapping: 6=L2, 7=R2
-        if (b && (b.pressed || b.value > 0.5)) return true;
-      }
-    } catch (e) { /* ignore */ }
-    return false;
+    setTimeout(function () { if (successSeen && !navigating) loadList(); }, 2000);
   }
 
   function goInject() {
     if (navigating) return;
     navigating = true;
     try {
-      location.href = 'http://' + location.host + '/document/en/ps5/inject.html#auto';
+      location.href = injectUrl || ('http://' + location.host + '/document/en/ps5/inject.html#auto');
     } catch (e) {
       navigating = false;
     }
   }
-
-  // 轮询 R2（上升沿触发，按住不放不会重复触发）
-  setInterval(function () {
-    var down = r2Down();
-    if (down && !wasR2Down && successSeen && listLoaded && payloads.length && !navigating) {
-      goInject();
-    }
-    wasR2Down = down;
-  }, 60);
 
   // 等 ElNino 的 show_success()：它把 #success-banner 的 hidden 去掉
   setInterval(function () {

@@ -7,7 +7,7 @@
 做两件事：
   1. web/index.html       在 </body> 前追加 <script src="autoload.js"></script>
   2. web/src/main.js      删除上游"越狱成功后自动加载 pldmgr（raw.githubusercontent.com）"的整段代码：
-                          我们不需要 Payload Manager，改由 autoload.js 在成功页等 R2。
+                          我们不需要 Payload Manager，改由 autoload.js 在成功页检测到越狱完成后自动跳转注入页。
   若 main.js 找不到这段、但文件里仍有 pldmgr/raw.githubusercontent 字样 → 报错退出（不静默放过）。
 """
 import os

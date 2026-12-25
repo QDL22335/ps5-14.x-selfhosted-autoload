@@ -26,7 +26,7 @@
  *
  * 流程：拉 /payloads/list → 逐个 fetch('http://127.0.0.1:9021/?uri=<本机 /payloads/文件名>')
  *       （失败时回退 /x?uri= 路径形式），每项之间等待 delay_ms。
- * 由越狱成功页按 R2 跳来时会带 #auto，页面加载后自动开始；否则等待 R2 或点按钮（PC 调试用）。
+ * 由越狱成功页自动跳转过来，页面加载后无需任何按键直接开始注入。
  */
 (function () {
   'use strict';
@@ -42,14 +42,8 @@
   };
 
   var items = [];          // [{name, size, status: pending|sending|ok|fail}]
-  var delayMs = 2000;
-  var listLoaded = false;
+  var delayMs = 3000;
   var running = false;
-  var started = false;
-  var finished = false;
-  var wasR2Down = false;
-
-  var isAuto = /(^|[#&?])auto\b/.test(location.hash) || /[?&]auto=1\b/.test(location.search);
 
   function esc(s) {
     return String(s).replace(/[&<>"']/g, function (c) {
@@ -103,20 +97,6 @@
     els.list.innerHTML = html;
   }
 
-  function r2Down() {
-    try {
-      if (!navigator.getGamepads) return false;
-      var pads = navigator.getGamepads();
-      for (var i = 0; i < pads.length; i++) {
-        var gp = pads[i];
-        if (!gp || !gp.buttons) continue;
-        var b = gp.buttons[7]; // standard mapping: 6=L2, 7=R2
-        if (b && (b.pressed || b.value > 0.5)) return true;
-      }
-    } catch (e) { /* ignore */ }
-    return false;
-  }
-
   // 尝试把 url 交给 elfldr；优先 /?uri=（ElNino 上游用过的形式），失败回退 /x?uri=（45.56 payload 菜单用的形式）
   function sendOne(url) {
     var variants = ['/?uri=', '/x?uri='];
@@ -145,8 +125,6 @@
       return;
     }
     running = true;
-    started = true;
-    finished = false;
     els.startBtn.disabled = true;
     els.startBtn.textContent = '开始注入';
 
@@ -154,7 +132,6 @@
     function next() {
       if (i >= items.length) {
         running = false;
-        finished = true;
         setTitle('注入完成 ' + items.length + ' / ' + items.length);
         setSub('所有 payload 已发送给 elfldr。');
         setMessage('请看 PS5 屏幕通知：kstuff 会先弹欢迎，随后出现 "FPKG patch installed successfully" 才算 FPKG 补丁装好；在这之前不要启动 FPKG 游戏。', 'ok');
@@ -201,9 +178,8 @@
       return r.json();
     }).then(function (data) {
       var list = (data && data.payloads) || [];
-      delayMs = (data && typeof data.delay_ms === 'number' && data.delay_ms >= 0) ? data.delay_ms : 2000;
+      delayMs = (data && typeof data.delay_ms === 'number' && data.delay_ms >= 0) ? data.delay_ms : 3000;
       items = list.map(function (p) { return { name: p.name, size: p.size, status: 'pending' }; });
-      listLoaded = true;
       render();
       if (!items.length) {
         setTitle('没有可注入的 payload');
@@ -211,17 +187,11 @@
         els.startBtn.disabled = true;
         return;
       }
-      if (isAuto) {
-        setTitle('⏳ 正在等待开始…');
-        setSub('已收到 R2，马上注入 ' + items.length + ' 个 payload…');
-        els.startBtn.disabled = true;
-        setTimeout(function () { run(0); }, 400);
-      } else {
-        setTitle('⏳ 正在等待 R2 键…');
-        setSub('准备注入 ' + items.length + ' 个 payload · 按 R2 开始（不按不会注入）');
-        els.startBtn.disabled = false;
-        els.startBtn.onclick = function () { run(0); };
-      }
+      // 无需按键：加载完列表后直接开始注入
+      setTitle('准备注入 ' + items.length + ' 个 payload');
+      setSub('⏳ 正在等待… 马上开始');
+      els.startBtn.disabled = true;
+      setTimeout(function () { run(0); }, 400);
     }).catch(function (e) {
       setTitle('读取 payload 列表失败');
       setSub(String((e && e.message) || e));
@@ -230,15 +200,6 @@
       els.startBtn.onclick = function () { location.reload(); };
     });
   }
-
-  // 非 #auto 进入时也支持按 R2 开始（PC 上无手柄时用按钮）
-  setInterval(function () {
-    var down = r2Down();
-    if (down && !wasR2Down && listLoaded && !running && !started && !finished && items.length) {
-      run(0);
-    }
-    wasR2Down = down;
-  }, 60);
 
   loadList();
 })();
