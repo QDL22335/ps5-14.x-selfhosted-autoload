@@ -82,7 +82,7 @@ ps5-14.x-selfhosted-autoload/
 │  ├─ inject.html / inject.css  # Plain-HTTP injection page
 │  ├─ src/ elfldr.elf styles.css project-logo.png LICENSE   # Upstream ElNino origin/main as-is
 ├─ overlay/                  # Source of truth for autoload.js / inject.html / inject.css
-├─ payloads/                 # ELFs to inject (currently: 10-kstuff.elf = ElKerninoStuff v0.1.3)
+├─ payloads/                 # ELFs to inject (currently: 10-kstuff.elf = ElKerninoStuff v0.1.3; 20-ps5upload.elf = PS5Upload helper v14.0.2)
 ├─ scripts/
 │  ├─ vendor_elnino.sh       # Rebuild web/ from ../elnino origin/main + overlay + patches
 │  └─ patch_elnino.py        # Idempotent patches: add autoload.js, strip upstream pldmgr autoload
@@ -213,7 +213,8 @@ Useful commands: `docker compose logs -f`, `docker compose restart`, `docker com
    越狱完成
    即将注入的 ELF（按顺序）：
    1  10-kstuff.elf   1.94 MB
-   将按顺序注入 1 个 payload
+   2  20-ps5upload.elf   12.07 MB
+   将按顺序注入 2 个 payload
    ⏳ 正在等待 按 R2 键开始注入 · 不按 R2 不会注入任何东西
    ```
 3. **Press R2 once** (holding it does not trigger; release first, then press). The page jumps to the injection page and sends each payload in order: between payloads it waits `inject_delay_ms` (default 3 s) and shows a live countdown `⏳ 正在等待… X.X 秒后发送下一个`. Each item shows `✓ 已发送` and finishes with `注入完成 1 / 1`.
@@ -253,6 +254,23 @@ curl -s http://192.168.1.50/payloads/list | grep -o '"delay_ms":[0-9]*'
 ```
 
 To make it permanent: edit `config.json` in this project on your Mac, then run `./deploy.sh`.
+
+---
+
+### 6.1 Uploading games / files with PS5Upload (optional)
+
+`payloads/20-ps5upload.elf` is the PS5 helper payload of [PS5Upload](https://github.com/phantomptr/ps5upload) v14.0.2 (officially listed as supporting firmware 1.00–14.22, so 14.20 is in range; ~12.6 MB). It is injected right after kstuff when you press R2 and then listens on port **9120** on the PS5, so the desktop/mobile app can upload games, files and saves to the console.
+
+How to use:
+
+1. Install the PS5Upload client on your computer or phone from [PS5Upload Releases](https://github.com/phantomptr/ps5upload/releases) (macOS `.dmg`, Windows, Linux AppImage/deb, Android APK, iOS, or the self-hosted engine web UI).
+2. Use this project as usual: User's Guide → jailbreak complete → press R2 (`10-kstuff.elf` and `20-ps5upload.elf` are injected in order; once item 2 shows ✓ the helper is running).
+3. Open PS5Upload → **Connection** → **Add a PS5** (Scan or type the PS5's LAN IP) → **Check**. Once the helper is shown online (port 9120) you can upload directly; **no need to press Send helper** (that button is for setups without auto-injection; it can still resend the helper via port 9021 if needed).
+4. Drag game folders / `.pkg` / archives into Upload & Install. Firewall: allow 9120 (helper) and 9021 (elfldr); **Stream & install** also uses port 19113 on the computer.
+5. Notes: the helper stays in the PS5's memory until the console reboots (usually survives rest mode); after a reboot just jailbreak via the User's Guide and press R2 again. FPKG-related features rely on kstuff (injected first by this project); for installing/mounting on 14.20 follow the PS5Upload README. The PS5 may ask you to approve a new device the first time it connects.
+6. Security: 9120 / 9180 / 19113 are LAN-only — do not expose them to the internet (see the PS5Upload docs for its built-in Tailscale option).
+
+Updating PS5Upload: download the new `ps5upload-<ver>.elf` from Releases, overwrite `payloads/20-ps5upload.elf`, and update `20-ps5upload.elf.sha256` (keep the `20-` prefix so it stays after kstuff).
 
 ---
 
@@ -383,5 +401,5 @@ python3 server.py --root . --listen 127.0.0.1 --http-port 18080 --https-port 184
 - **Topics**:
   `ps5` `ps5-jailbreak` `homelab` `self-hosted` `synology` `nas` `ps5-1420` `ps5-1422` `ps5-1423` `ps5-1440` `ps5-1442` `elnino` `kstuff` `elkerninostuff` `fpkg` `payload-injector` `autoload` `jailbreak` `ps5-homebrew` `lxc` `docker` `python` `dns-server` `self-hosted`
 - Bilingual README and docs are cross-linked (`README.md` ↔ `README.en.md`, `docs/部署文档.md` ↔ `docs/DEPLOYMENT.en.md`); the READMEs open with firmware / dependency / Docker / GPL badges and a summary, and end with a bilingual keyword section (`## Keywords`).
-- **License**: consider adding a root `LICENSE` (GPL-3.0) — `web/` bundles ElNino code and `elfldr.elf` (GPL-3.0, see `web/LICENSE`) and `payloads/10-kstuff.elf` is ElKerninoStuff (GPL-3.0). If you'd rather not redistribute the kstuff binary, keep only `10-kstuff.elf.sha256` and link to the upstream download in the README. Note `.gitignore` excludes `.deploy.local`, `certs/`, `.DS_Store` — don't force-add them before pushing.
+- **License**: consider adding a root `LICENSE` (GPL-3.0) — `web/` bundles ElNino code and `elfldr.elf` (GPL-3.0, see `web/LICENSE`) and `payloads/10-kstuff.elf` is ElKerninoStuff (GPL-3.0) and `payloads/20-ps5upload.elf` is PS5Upload (GPL-3.0). If you'd rather not redistribute the kstuff binary, keep only `10-kstuff.elf.sha256` and link to the upstream download in the README. Note `.gitignore` excludes `.deploy.local`, `certs/`, `.DS_Store` — don't force-add them before pushing.
 - Search keywords covered: PS5 jailbreak, PS5 14.20 / 14.22 / 14.23 / 14.40 / 14.42, user guide jailbreak, ElNino, kstuff, ElKerninoStuff, FPKG, payload injector, R2 injection, one-press jailbreak, LAN jailbreak, self-hosted, LXC, Docker, built-in DNS, Payload Manager alternative, elfldr.

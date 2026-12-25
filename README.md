@@ -20,6 +20,7 @@
 - **UDP 53**：内置 DNS —— `manuals.playstation.net` → 本机 IP，其余域名 NXDOMAIN。路由器能改 DNS 就用路由器方案；不能改的，直接把 PS5 的主 DNS 填成部署机 IP 也能用。
 - **R2 注入**：成功页会列出即将注入的 ELF 文件名列表，「⏳ 正在等待 按 R2 键开始注入」；按下 R2 后跳到注入页逐个发送，每项之间等待可配置的间隔（默认 3 秒）并显示倒计时。
 - **零依赖**：`server.py` 只用 Python 标准库（证书用系统 `openssl` 生成并持久化）；提供 systemd 一键部署脚本和 Dockerfile / docker-compose.yml（外部挂载 `payloads/` 文件夹）。
+- **开箱即用的 payload**：自带 kstuff（FPKG 补丁）和 [PS5Upload](https://github.com/phantomptr/ps5upload) helper（按 R2 时一并注入，之后可用电脑/手机 App 经 9120 端口向 PS5 上传游戏和文件）。
 
 ## 支持的固件与 payload
 
@@ -70,7 +71,7 @@ scp new.elf root@192.168.1.50:/opt/ps5-14.x-selfhosted-autoload/payloads/20-new.
 | `server.py` | 唯一服务端程序（HTTPS 443 + HTTP 80 + 内置 DNS UDP 53） |
 | `overlay/` | 注入层真源：`autoload.js`（成功页 R2 入口）、`inject.html`、`inject.css` |
 | `web/` | 发给 PS5 的网页（`scripts/vendor_elnino.sh` 从 `../elnino` 的 `origin/main` 生成） |
-| `payloads/` | 要注入的 ELF（当前 `10-kstuff.elf` = ElKerninoStuff v0.1.3） |
+| `payloads/` | 要注入的 ELF（当前 `10-kstuff.elf` = ElKerninoStuff v0.1.3；`20-ps5upload.elf` = PS5Upload helper v14.0.2，用于上传游戏/文件） |
 | `scripts/` | `vendor_elnino.sh`（重建 web/）、`patch_elnino.py`（幂等补丁） |
 | `deploy/` | `install.sh`（LXC 端安装：装 systemd 服务 + 自检）、`ps5-14.x-selfhosted-autoload.service` |
 | `deploy.sh` | Mac 端一键部署（tar over ssh） |
@@ -84,4 +85,4 @@ scp new.elf root@192.168.1.50:/opt/ps5-14.x-selfhosted-autoload/payloads/20-new.
 
 ## 关键词 / Keywords
 
-homelab, 群晖, Synology, NAS, self-hosted, 自托管, PS5 越狱, PS5 14.20 越狱, PS5 14.22, PS5 14.23, PS5 14.40, PS5 14.42, PS5 14 全系列, 用户指南越狱, ElNino, kstuff, ElKerninoStuff, FPKG, 假 PKG, payload 注入, 自动注入 payload, 一键越狱, R2 注入, 局域网越狱, 自托管, 离线越狱, LXC, Docker, 内置 DNS, 自签证书, Payload Manager 替代, elfldr, PS5 jailbreak, PS5 14.xx, user guide jailbreak, payload injector, autoload, self-hosted, offline, kstuff loader.
+homelab, 群晖, Synology, NAS, self-hosted, 自托管, PS5Upload, 上传游戏, PS5 越狱, PS5 14.20 越狱, PS5 14.22, PS5 14.23, PS5 14.40, PS5 14.42, PS5 14 全系列, 用户指南越狱, ElNino, kstuff, ElKerninoStuff, FPKG, 假 PKG, payload 注入, 自动注入 payload, 一键越狱, R2 注入, 局域网越狱, 自托管, 离线越狱, LXC, Docker, 内置 DNS, 自签证书, Payload Manager 替代, elfldr, PS5 jailbreak, PS5 14.xx, user guide jailbreak, payload injector, autoload, self-hosted, offline, kstuff loader.
