@@ -84,7 +84,7 @@ ps5-14.x-selfhosted-autoload/
 │  ├─ inject.html / inject.css  # Plain-HTTP injection page
 │  ├─ src/ elfldr.elf styles.css project-logo.png LICENSE   # Upstream ElNino origin/main as-is
 ├─ overlay/                  # Source of truth for autoload.js / inject.html / inject.css
-├─ payloads/                 # ELFs to inject + README.md (sources/checksums); currently: 10-kstuff.elf = ElKerninoStuff v0.1.3; 20-ps5upload.elf = PS5Upload helper v14.0.2
+├─ payloads/                 # ELFs to inject + README.md (sources/checksums); currently: 10-kstuff.elf = ElKerninoStuff v0.1.3; 20-ps5upload.elf = PS5Upload helper v14.0.3
 ├─ scripts/
 │  ├─ vendor_elnino.sh       # Rebuild web/ from ../elnino origin/main + overlay + patches
 │  └─ patch_elnino.py        # Idempotent patches: add autoload.js, strip upstream pldmgr autoload
@@ -261,7 +261,7 @@ To make it permanent: edit `config.json` in this project on your Mac, then run `
 
 ### 6.1 Uploading games / files with PS5Upload (optional)
 
-`payloads/20-ps5upload.elf` is the PS5 helper payload of [PS5Upload](https://github.com/phantomptr/ps5upload) v14.0.2 (officially listed as supporting firmware 1.00–14.22, so 14.20 is in range; ~12.6 MB). It is injected right after kstuff during automatic injection and then listens on port **9120** on the PS5, so the desktop/mobile app can upload games, files and saves to the console.
+`payloads/20-ps5upload.elf` is the PS5 helper payload of [PS5Upload](https://github.com/phantomptr/ps5upload) v14.0.3 (officially listed as supporting firmware 1.00–14.22, so 14.20 is in range; ~12.6 MB). It is injected right after kstuff during automatic injection and then listens on port **9120** on the PS5, so the desktop/mobile app can upload games, files and saves to the console.
 
 How to use:
 

@@ -63,7 +63,7 @@ PS5：设置 → 用户指南 → 等越狱完成（页面会自动跳转并注�
 | 文件 | 来源项目 | 版本 | 用途 |
 | :--- | :--- | :--- | :--- |
 | `payloads/10-kstuff.elf` | [Fenix46/kstuff-ng-14.23](https://github.com/Fenix46/kstuff-ng-14.23)（ElKerninoStuff，源自 [EchoStretch/kstuff-ng](https://github.com/EchoStretch/kstuff-ng)） | v0.1.3 | FPKG / FSELF 内核补丁 |
-| `payloads/20-ps5upload.elf` | [phantomptr/ps5upload](https://github.com/phantomptr/ps5upload) | v14.0.2 | 上传游戏 / 文件（端口 9120） |
+| `payloads/20-ps5upload.elf` | [phantomptr/ps5upload](https://github.com/phantomptr/ps5upload) | v14.0.3 | 上传游戏 / 文件（端口 9120） |
 | `web/`（ElNino 越狱页与 `elfldr.elf`） | [BreadJS/elnino](https://github.com/BreadJS/elnino) | `origin/main` `8f31ebd` | 用户指南自动越狱 |
 
 ## 更新 payload
@@ -81,7 +81,7 @@ scp new.elf root@192.168.1.50:/opt/ps5-14.x-selfhosted-autoload/payloads/20-new.
 | `server.py` | 唯一服务端程序（HTTPS 443 + HTTP 80 + 内置 DNS UDP 53） |
 | `overlay/` | 注入层真源：`autoload.js`（成功页自动跳转入口）、`inject.html`、`inject.css` |
 | `web/` | 发给 PS5 的网页（`scripts/vendor_elnino.sh` 从 [BreadJS/elnino](https://github.com/BreadJS/elnino) 的 `origin/main` 生成） |
-| `payloads/` | 要注入的 ELF 与来源说明见 [payloads/README.md](payloads/README.md)：`10-kstuff.elf`（[ElKerninoStuff v0.1.3](https://github.com/Fenix46/kstuff-ng-14.23)）+ `20-ps5upload.elf`（[PS5Upload helper v14.0.2](https://github.com/phantomptr/ps5upload)） |
+| `payloads/` | 要注入的 ELF 与来源说明见 [payloads/README.md](payloads/README.md)：`10-kstuff.elf`（[ElKerninoStuff v0.1.3](https://github.com/Fenix46/kstuff-ng-14.23)）+ `20-ps5upload.elf`（[PS5Upload helper v14.0.3](https://github.com/phantomptr/ps5upload)） |
 | `scripts/` | `vendor_elnino.sh`（重建 web/）、`patch_elnino.py`（幂等补丁） |
 | `deploy/` | `install.sh`（LXC 端安装：装 systemd 服务 + 自检）、`ps5-14.x-selfhosted-autoload.service` |
 | `deploy.sh` | Mac 端一键部署（tar over ssh） |
