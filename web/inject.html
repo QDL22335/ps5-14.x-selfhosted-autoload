@@ -25,13 +25,17 @@
  * ps5-14.x-selfhosted-autoload — 注入页（必须走明文 HTTP，才能 fetch PS5 本机的 elfldr 127.0.0.1:9021）
  *
  * 流程：拉 /payloads/list → 逐个 fetch('http://127.0.0.1:9021/?uri=<本机 /payloads/文件名>')
- *       （失败时回退 /x?uri= 路径形式），每项之间等待 delay_ms。
+ *       （失败时回退 /x?uri= 路径形式）
+ *       → 轮询 /payloads/list 的 served 计数，确认 elfldr 已把该文件下载完成
+ *       → 再等 delay_ms（每项之间，给 kstuff 这类 payload 留足打补丁的时间）→ 下一个。
+ *       如果上一个还没下完就发下一个（尤其 kstuff 还在打 FPKG 补丁时），PS5 会死机。
  * 由越狱成功页自动跳转过来，页面加载后无需任何按键直接开始注入。
  */
 (function () {
   'use strict';
 
   var ELFLDR = 'http://127.0.0.1:9021';
+  var DOWNLOAD_TIMEOUT_MS = 60000;   // 等 elfldr 来下载一个 payload 的最长时间
   var els = {
     title: document.getElementById('title'),
     subtitle: document.getElementById('subtitle'),
@@ -41,8 +45,8 @@
     startBtn: document.getElementById('start-btn')
   };
 
-  var items = [];          // [{name, size, status: pending|sending|ok|fail}]
-  var delayMs = 3000;
+  var items = [];          // [{name, size, served, status: pending|sending|ok|fail}]
+  var delayMs = 15000;
   var running = false;
 
   function esc(s) {
@@ -118,6 +122,78 @@
     return attempt(0);
   }
 
+  // 读 /payloads/list 里某个文件的 served 计数（elfldr 每下载完成一次 +1）；读不到返回 null
+  function fetchServed(name) {
+    return fetch('/payloads/list', { cache: 'no-store' }).then(function (r) {
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return r.json();
+    }).then(function (d) {
+      var list = (d && d.payloads) || [];
+      for (var k = 0; k < list.length; k++) {
+        if (list[k].name === name) {
+          return (typeof list[k].served === 'number') ? list[k].served : null;
+        }
+      }
+      return null;
+    });
+  }
+
+  // 发送前先取一个新的基线（失败时退回页面加载时拿到的值）
+  function baselineFor(name, fallback) {
+    var tries = 0;
+    function attempt() {
+      return fetchServed(name).then(function (v) {
+        return (v === null) ? fallback : v;
+      }).catch(function () {
+        tries++;
+        if (tries < 3) {
+          return new Promise(function (res) { setTimeout(res, 300); }).then(attempt);
+        }
+        return fallback;
+      });
+    }
+    return attempt();
+  }
+
+  // 等 elfldr 真正把文件下载完成（served 计数超过基线）
+  function waitForDownload(name, baseline) {
+    return new Promise(function (resolve) {
+      var deadline = Date.now() + DOWNLOAD_TIMEOUT_MS;
+      function poll() {
+        fetchServed(name).then(function (v) {
+          if (v !== null && v > baseline) { resolve({ ok: true, served: v }); return; }
+          if (Date.now() > deadline) { resolve({ ok: false, error: 'timeout' }); return; }
+          setTimeout(poll, 250);
+        }).catch(function () {
+          if (Date.now() > deadline) { resolve({ ok: false, error: 'list fetch failed' }); return; }
+          setTimeout(poll, 500);
+        });
+      }
+      poll();
+    });
+  }
+
+  function failAt(i, stage, error) {
+    running = false;
+    var it = items[i];
+    it.status = 'fail';
+    render();
+    setTitle('注入失败：' + it.name);
+    if (stage === 'send') {
+      setSub('第 ' + (i + 1) + ' / ' + items.length + ' 个 payload 发送失败');
+      setMessage('无法连接 PS5 的 elfldr（127.0.0.1:9021）：' + error +
+        '。可能原因：越狱未完成、主机重启过、或本页不是从越狱成功页进入的。', 'err');
+    } else {
+      setSub('第 ' + (i + 1) + ' / ' + items.length + ' 个 payload 等待下载超时');
+      setMessage('已把 ' + it.name + ' 交给 elfldr，但 ' + (DOWNLOAD_TIMEOUT_MS / 1000) +
+        ' 秒内 PS5 没有来下载（' + error + '）。可能原因：PS5 正在打补丁或已卡住/死机、elfldr 异常。' +
+        '可重启 PS5 重新越狱后再试。', 'err');
+    }
+    els.startBtn.disabled = false;
+    els.startBtn.textContent = '重试（从第 ' + (i + 1) + ' 项继续）';
+    els.startBtn.onclick = function () { run(i); };
+  }
+
   function run(startIndex) {
     if (running) return;
     if (!items.length) {
@@ -133,7 +209,7 @@
       if (i >= items.length) {
         running = false;
         setTitle('注入完成 ' + items.length + ' / ' + items.length);
-        setSub('所有 payload 已发送给 elfldr。');
+        setSub('所有 payload 已下载并交给 elfldr。');
         setMessage('请看 PS5 屏幕通知：kstuff 会先弹欢迎，随后出现 "FPKG patch installed successfully" 才算 FPKG 补丁装好；在这之前不要启动 FPKG 游戏。', 'ok');
         els.startBtn.disabled = true;
         return;
@@ -142,24 +218,26 @@
       it.status = 'sending';
       render();
       setTitle('正在注入 ' + (i + 1) + ' / ' + items.length);
-      setSub('发送 ' + it.name + ' …');
+      setSub('发送 ' + it.name + ' 给 elfldr …');
       var url = location.origin + '/payloads/' + encodeURIComponent(it.name);
+      var fallbackBaseline = (typeof it.served === 'number') ? it.served : 0;
 
-      sendOne(url).then(function (res) {
-        if (!res.ok) {
-          it.status = 'fail';
-          render();
-          running = false;
-          setTitle('注入失败：' + it.name);
-          setSub('第 ' + (i + 1) + ' / ' + items.length + ' 个 payload 发送失败');
-          setMessage('无法连接 PS5 的 elfldr（127.0.0.1:9021）：' + res.error +
-            '。可能原因：越狱未完成、主机重启过、或本页不是从越狱成功页进入的。', 'err');
-          els.startBtn.disabled = false;
-          els.startBtn.textContent = '重试（从第 ' + (i + 1) + ' 项继续）';
-          els.startBtn.onclick = function () { run(i); };
+      baselineFor(it.name, fallbackBaseline).then(function (base) {
+        return sendOne(url).then(function (res) {
+          if (!res.ok) return { stage: 'send', error: res.error };
+          setSub('等待 PS5 下载 ' + it.name + ' …');
+          return waitForDownload(it.name, base).then(function (dl) {
+            if (!dl.ok) return { stage: 'download', error: dl.error };
+            return { stage: 'ok', served: dl.served };
+          });
+        });
+      }).then(function (res) {
+        if (res.stage !== 'ok') {
+          failAt(i, res.stage, res.error);
           return;
         }
         it.status = 'ok';
+        if (typeof res.served === 'number') it.served = res.served;
         render();
         i++;
         if (i < items.length) {
@@ -178,8 +256,15 @@
       return r.json();
     }).then(function (data) {
       var list = (data && data.payloads) || [];
-      delayMs = (data && typeof data.delay_ms === 'number' && data.delay_ms >= 0) ? data.delay_ms : 3000;
-      items = list.map(function (p) { return { name: p.name, size: p.size, status: 'pending' }; });
+      delayMs = (data && typeof data.delay_ms === 'number' && data.delay_ms >= 0) ? data.delay_ms : 15000;
+      items = list.map(function (p) {
+        return {
+          name: p.name,
+          size: p.size,
+          served: (typeof p.served === 'number') ? p.served : 0,
+          status: 'pending'
+        };
+      });
       render();
       if (!items.length) {
         setTitle('没有可注入的 payload');

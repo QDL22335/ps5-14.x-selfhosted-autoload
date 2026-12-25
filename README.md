@@ -18,7 +18,7 @@
 - **HTTPS 443**：托管 [ElNino](https://github.com/BreadJS/elnino) 越狱页（上游最新 `main`，已去掉自动加载 pldmgr）。PS5 → 设置 → 用户指南，打开即自动跑越狱链。
 - **HTTP 80**：越狱成功后的注入页 + `payloads/` 目录的 ELF 下发（每次请求实时扫描目录，增删改名**无需重启**）。
 - **UDP 53**：内置 DNS —— `manuals.playstation.net` → 本机 IP，其余域名 NXDOMAIN。路由器能改 DNS 就用路由器方案；不能改的，直接把 PS5 的主 DNS 填成部署机 IP 也能用。
-- **全自动注入**：成功页会列出即将注入的 ELF 文件名列表，显示「⏳ 正在等待… X.X 秒后自动注入」倒计时；随后自动跳到注入页逐个发送，每项之间等待可配置的间隔（默认 3 秒）并显示倒计时，无需任何按键。
+- **全自动注入**：成功页会列出即将注入的 ELF 文件名列表，显示「⏳ 正在等待… X.X 秒后自动注入」倒计时；随后自动跳到注入页逐个发送：等 elfldr 确认下载完成后，每项之间再等待可配置的间隔（默认 15 秒，给 kstuff 留足打 FPKG 补丁的时间）并显示倒计时，无需任何按键。
 - **零依赖**：`server.py` 只用 Python 标准库（证书用系统 `openssl` 生成并持久化）；提供 systemd 一键部署脚本和 Dockerfile / docker-compose.yml（外部挂载 `payloads/` 文件夹）。
 - **开箱即用的 payload**：自带 kstuff（FPKG 补丁）和 [PS5Upload](https://github.com/phantomptr/ps5upload) helper（越狱后自动一并注入，之后可用电脑/手机 App 经 9120 端口向 PS5 上传游戏和文件）。
 

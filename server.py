@@ -19,6 +19,9 @@
 
   GET /payloads/list          实时扫描 payloads/ 目录，返回 JSON 列表。
                               往目录里增删改名 ELF 立即生效，无需重启服务。
+                              每个 payload 带 served（被 elfldr 下载完成的次数）和
+                              last_served（最近一次完成时间），注入页用它确认
+                              「上一个真的下完了」再等 delay_ms 才发下一个。
   GET /payloads/<name>        下发 ELF：application/octet-stream、未压缩、200 直出、
                               精确 Content-Length（elfldr 的 sceHttp 下载要求）。
   其他路径                     web/ 下的静态文件；
@@ -47,7 +50,8 @@ import warnings
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 DEFAULT_TARGET = "manuals.playstation.net"
-DEFAULT_DELAY_MS = 3000
+# 注入页在 elfldr 下载完一个 payload 之后，再等这么久才发下一个（kstuff 打 FPKG 补丁需要时间）
+DEFAULT_DELAY_MS = 15000
 CERT_DAYS = 3650
 CERT_RENEW_BEFORE_SEC = 30 * 86400
 HANDSHAKE_TIMEOUT = 10
@@ -345,7 +349,21 @@ class AutoloadHTTPServer(ThreadingHTTPServer):
         self.payloads_dir = os.path.realpath(os.path.join(self.root, "payloads"))
         self.ssl_context = ssl_context
         self.http_port = http_port
+        # 每个 payload 被 elfldr 下载完成的次数 / 时间（供注入页判断「上一个真的下完了」）
+        self._served_lock = threading.Lock()
+        self._served = {}
         ThreadingHTTPServer.__init__(self, address, handler)
+
+    def note_served(self, name):
+        with self._served_lock:
+            st = self._served.setdefault(name, {"count": 0, "last": 0.0})
+            st["count"] += 1
+            st["last"] = time.time()
+
+    def served_info(self, name):
+        with self._served_lock:
+            st = self._served.get(name)
+            return (st["count"], st["last"]) if st else (0, 0.0)
 
     def process_request_thread(self, request, client_address):
         if self.ssl_context is not None:
@@ -451,6 +469,10 @@ class Handler(BaseHTTPRequestHandler):
     def _serve_payload_list(self, head):
         srv = self.server
         payloads = scan_payloads(srv.payloads_dir)
+        for p in payloads:
+            count, last = srv.served_info(p["name"])
+            p["served"] = count
+            p["last_served"] = round(last, 3)
         data = {
             "payloads": payloads,
             "delay_ms": read_delay_ms(srv.root),
@@ -496,6 +518,7 @@ class Handler(BaseHTTPRequestHandler):
                     if not chunk:
                         break
                     self.wfile.write(chunk)
+                srv.note_served(name)
             self._access(200, "payload=%s bytes=%d" % (name, size))
         except (BrokenPipeError, ConnectionResetError):
             log("[HTTP] %s %s -> client aborted" % (self.command, self.path))

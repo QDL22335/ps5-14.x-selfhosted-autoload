@@ -205,7 +205,7 @@ class ServerTest(unittest.TestCase):
         data = json.loads(body)
         names = [p["name"] for p in data["payloads"]]
         self.assertEqual(names, ["2-early.bin", "10-kstuff.elf", "20-late.elf"])
-        self.assertEqual(data["delay_ms"], 3000)
+        self.assertEqual(data["delay_ms"], 15000)
         self.assertEqual(data["base_url"], "/payloads/")
         self.assertEqual(data["inject_url"],
                          "http://127.0.0.1:%d/document/en/ps5/inject.html#auto" % HTTP_PORT)
@@ -226,6 +226,33 @@ class ServerTest(unittest.TestCase):
         st, _, body = http_req(HTTP_PORT, "/payloads/list")
         self.assertNotIn("30-new.elf", [p["name"] for p in json.loads(body)["payloads"]])
 
+    def test_payload_served_counter(self):
+        # 注入页用 served 计数判断「elfldr 是否真的把这个文件下载完了」
+        def served_of(name):
+            st, _, body = http_req(HTTP_PORT, "/payloads/list")
+            self.assertEqual(st, 200)
+            return [p for p in json.loads(body)["payloads"] if p["name"] == name][0]
+
+        before = served_of("20-late.elf")
+        self.assertEqual(before["served"], 0)
+        self.assertEqual(before["last_served"], 0)
+        early_before = served_of("2-early.bin")["served"]
+
+        # HEAD 不算下载完成
+        st, _, _ = http_req(HTTP_PORT, "/payloads/20-late.elf", method="HEAD")
+        self.assertEqual(st, 200)
+        self.assertEqual(served_of("20-late.elf")["served"], 0)
+
+        # 完整 GET 一次 → +1，且记录了时间
+        st, _, _ = http_req(HTTP_PORT, "/payloads/20-late.elf")
+        self.assertEqual(st, 200)
+        after = served_of("20-late.elf")
+        self.assertEqual(after["served"], 1)
+        self.assertGreater(after["last_served"], 0)
+
+        # 其他文件不受影响
+        self.assertEqual(served_of("2-early.bin")["served"], early_before)
+
     def test_config_delay_dynamic(self):
         cfg = os.path.join(self.root, "config.json")
         with open(cfg, "w") as f:
@@ -235,7 +262,7 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(json.loads(body)["delay_ms"], 1234)
         finally:
             with open(cfg, "w") as f:
-                json.dump({"inject_delay_ms": 3000}, f)
+                json.dump({"inject_delay_ms": 15000}, f)
 
     # ---- payload 下载 ----
 
